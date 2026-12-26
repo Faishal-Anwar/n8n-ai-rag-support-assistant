@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ragops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rag_ops}
+      POSTGRES_USER: ${POSTGRES_USER:-rag_ops_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rag_ops_secure_pass}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - ragops_pg_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rag_ops_user} -d ${POSTGRES_DB:-rag_ops}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: ragops-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8028:8025"
+      - "127.0.0.1:1028:1025"
+
+  rag-app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: ragops-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-rag_ops_user}:${POSTGRES_PASSWORD:-rag_ops_secure_pass}@postgres:5432/${POSTGRES_DB:-rag_ops}
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/rag-ask
+      LLM_API_URL: ${LLM_API_URL:-https://api.openai.com/v1/chat/completions}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-25}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-support-ai@faishal-ragops.local}
+      ESCALATION_ALERT_EMAIL: ${ESCALATION_ALERT_EMAIL:-human-support@faishal-ragops.local}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    ports:
+      - "127.0.0.1:8092:8092"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8092/health')\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: ragops-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rag-app:
+        condition: service_healthy
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      WEBHOOK_URL: http://localhost:${N8N_PORT:-5682}/
+      GENERIC_TIMEZONE: ${N8N_TIMEZONE:-UTC}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-ragops-local-dev-encryption-key-2026}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5682}:5678"
+    volumes:
+      - ragops_n8n_data:/home/node/.n8n
+      - ./workflows:/workflows:ro
+
+volumes:
+  ragops_pg_data:
+  ragops_n8n_data:

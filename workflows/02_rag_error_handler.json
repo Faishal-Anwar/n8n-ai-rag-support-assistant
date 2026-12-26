@@ -1,0 +1,95 @@
+{
+  "id": "ragops-error-handler-v1",
+  "name": "02 \u2014 RAG Support Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## RAG Pipeline Error Handler\nLogs failures to PostgreSQL and alerts Support Ops immediately.",
+        "height": 300,
+        "width": 860,
+        "color": 3
+      },
+      "id": "r-err-st",
+      "name": "Global Error Handler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "r-err-trig",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d=$input.first().json||{}; return [{json:{workflow_name:(d.workflow||{}).name||'RAG Assistant',execution_id:String((d.execution||{}).id||'n/a'),failed_node:(d.execution||{}).lastNodeExecuted||'Unknown',error_message:((d.execution||{}).error||{}).message||'Unhandled'}}];"
+      },
+      "id": "r-err-fmt",
+      "name": "Format Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        470,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://rag-app:8092/internal/log-error",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "r-err-post",
+      "name": "Log Error & Notify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error": {
+      "main": [
+        [
+          {
+            "node": "Log Error & Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

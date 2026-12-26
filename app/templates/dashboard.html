@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise AI RAG Knowledge &amp; Support Console</title>
+  <style>
+    :root {
+      --bg: #070b14; --panel: #0f1624; --panel2: #141d2f; --border: #1f2d47;
+      --text: #e6edf7; --muted: #8b9bb4; --emerald: #10b981; --cyan: #38bdf8;
+      --amber: #f59e0b; --rose: #f43f5e; --violet: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 12% 10%, rgba(168,85,247,.14), transparent 38%),
+                  radial-gradient(circle at 88% 15%, rgba(56,189,248,.12), transparent 36%), var(--bg);
+      color: var(--text); min-height: 100vh; padding: 24px 28px 40px;
+    }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill { font-size: 11.5px; padding: 5px 11px; border-radius: 999px; background: rgba(16,185,129,.12); border: 1px solid rgba(16,185,129,.35); color: #6ee7b7; text-decoration: none; font-weight: 600; }
+    .pill.blue { background: rgba(56,189,248,.12); border-color: rgba(56,189,248,.35); color: #7dd3fc; }
+    .pill.amber { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); color: #fcd34d; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .kpi .val { font-size: 23px; font-weight: 700; margin-top: 6px; }
+    .kpi.ok .val { color: var(--emerald); } .kpi.cyan .val { color: var(--cyan); }
+    .kpi.amber .val { color: var(--amber); } .kpi.violet .val { color: #d8b4fe; }
+    .main-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; }
+    .card h2 { font-size: 14px; font-weight: 600; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+    button, .file-btn { cursor: pointer; border: 1px solid var(--border); background: var(--panel2); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; transition: .15s; }
+    button:hover, .file-btn:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    button.ok { background: rgba(16,185,129,.16); border-color: rgba(16,185,129,.45); color: #6ee7b7; }
+    button.esc { background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.45); color: #fcd34d; }
+    button.risk { background: rgba(244,63,94,.16); border-color: rgba(244,63,94,.45); color: #fda4af; }
+    .ask-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+    input[type=text] { flex: 1; background: #070b14; border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 9px 12px; font-size: 12.5px; }
+    pre.resp { background: #050810; border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 11.5px; color: #93c5fd; max-height: 145px; overflow: auto; white-space: pre-wrap; }
+    .q-item { padding: 11px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 9px; font-size: 12.5px; }
+    .q-item .q-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .q-item .ans { color: #cbd5e1; line-height: 1.45; margin-bottom: 6px; }
+    .q-item .cite { font-size: 11px; color: #7dd3fc; font-family: ui-monospace, monospace; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700; }
+    .badge.ANSWERED_GROUNDED { background: rgba(16,185,129,.18); color: #34d399; border: 1px solid rgba(16,185,129,.4); }
+    .badge.ESCALATED_HUMAN { background: rgba(245,158,11,.18); color: #fbbf24; border: 1px solid rgba(245,158,11,.42); }
+    .doc-item { padding: 9px 11px; background: var(--panel2); border: 1px solid var(--border); border-radius: 9px; margin-bottom: 8px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1>Enterprise AI RAG Knowledge &amp; Support Assistant</h1>
+      <p>Self-Hosted n8n (Docker) &middot; Hybrid PostgreSQL Retrieval &middot; Mandatory Page Citations &middot; Hallucination Abstention &amp; Human Escalation</p>
+    </div>
+    <div class="pills">
+      <span class="pill" id="llm-pill">Loading...</span>
+      <a class="pill blue" href="http://localhost:5682" target="_blank">n8n Canvas (:5682)</a>
+      <a class="pill amber" href="http://localhost:8028" target="_blank">Escalation Inbox (:8028)</a>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi"><div class="label">KB Documents</div><div class="val" id="k-docs">0</div></div>
+    <div class="kpi violet"><div class="label">Indexed Chunks</div><div class="val" id="k-chunks">0</div></div>
+    <div class="kpi"><div class="label">Total Queries</div><div class="val" id="k-total">0</div></div>
+    <div class="kpi ok"><div class="label">Grounded Answers</div><div class="val" id="k-ans">0</div></div>
+    <div class="kpi amber"><div class="label">Human Escalations</div><div class="val" id="k-esc">0</div></div>
+    <div class="kpi cyan"><div class="label">Avg Confidence</div><div class="val" id="k-conf">0.00</div></div>
+  </div>
+
+  <div class="card">
+    <h2><span>Live RAG Support Webhook &rarr; POST /webhook/rag-ask</span><span style="font-size:11px;color:var(--muted)">Grounded citations or automatic human handoff</span></h2>
+    <div class="ask-bar">
+      <input type="text" id="q-input" placeholder="Ask any policy, SLA, security, or migration question..." />
+      <button class="ok" onclick="askCustom()">Ask AI Agent</button>
+    </div>
+    <div class="btn-row">
+      <button class="ok" onclick="askPreset('refund')">+ Ask Refund Policy</button>
+      <button class="ok" onclick="askPreset('sla')">+ Ask Sev-1 Support SLA</button>
+      <button class="ok" onclick="askPreset('security')">+ Ask Data Ownership &amp; Docker</button>
+      <button class="esc" onclick="askPreset('oos')">+ Test Out-of-Scope Abstention</button>
+      <button class="risk" onclick="askPreset('human')">+ Test Urgent Human Escalation</button>
+      <label class="file-btn">+ Upload Policy PDF/TXT <input type="file" accept=".pdf,.txt,.md" style="display:none" onchange="uploadDoc(this)" /></label>
+    </div>
+    <pre class="resp" id="sim-out">Ask a question or click any verification scenario above to run the live n8n RAG pipeline...</pre>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <h2><span>Grounded Answers &amp; Escalation Audit Log</span><span style="font-size:11px;color:var(--muted)">Zero ungrounded fabrications</span></h2>
+      <div id="queries-body"></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2><span>Indexed Knowledge Base (PostgreSQL)</span><span style="font-size:11px;color:var(--muted)">Page-numbered chunks</span></h2>
+        <div id="docs-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      refund: { user_email: "maya@acme-ops.io", channel: "web_widget", question: "What is your refund policy after 14 days on an annual plan?" },
+      sla: { user_email: "cto@fintechcore.com", channel: "slack_bot", question: "What is the guaranteed response time SLA for Severity 1 production outages?" },
+      security: { user_email: "sec@novaclinics.com", channel: "web_widget", question: "Who owns our n8n workflows and PostgreSQL data in a self-hosted Docker setup?" },
+      oos: { user_email: "curious@startup.co", channel: "whatsapp", question: "Do you offer helicopter shipping to Antarctica for hardware servers?" },
+      human: { user_email: "billing@enterprise.io", channel: "web_widget", question: "I need to speak to a human manager urgently regarding a billing chargeback." }
+    };
+
+    async function sendAsk(payload) {
+      const out = document.getElementById("sim-out");
+      out.textContent = "Querying live n8n RAG pipeline...";
+      const res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      out.textContent = JSON.stringify(await res.json(), null, 2);
+      await refresh();
+    }
+    function askPreset(k) { sendAsk(PRESETS[k]); }
+    function askCustom() {
+      const q = document.getElementById("q-input").value.trim();
+      if (!q) return;
+      sendAsk({ user_email: "client@company.io", channel: "web_widget", question: q });
+    }
+    async function uploadDoc(inp) {
+      if (!inp.files.length) return;
+      const fd = new FormData(); fd.append("file", inp.files[0]);
+      const res = await fetch("/api/ingest", { method: "POST", body: fd });
+      document.getElementById("sim-out").textContent = JSON.stringify(await res.json(), null, 2);
+      inp.value = ""; await refresh();
+    }
+
+    async function refresh() {
+      const d = await (await fetch("/api/overview")).json();
+      document.getElementById("llm-pill").textContent = "AI Engine: " + d.llm_mode;
+      document.getElementById("k-docs").textContent = d.stats.doc_count;
+      document.getElementById("k-chunks").textContent = d.stats.chunk_count;
+      document.getElementById("k-total").textContent = d.stats.total_queries;
+      document.getElementById("k-ans").textContent = d.stats.answered_count;
+      document.getElementById("k-esc").textContent = d.stats.escalated_count;
+      document.getElementById("k-conf").textContent = Number(d.stats.avg_confidence).toFixed(2);
+
+      document.getElementById("queries-body").innerHTML = d.queries.length ? d.queries.map(q => `
+        <div class="q-item">
+          <div class="q-head">
+            <strong>${q.question}</strong>
+            <span class="badge ${q.resolution_status}">${q.resolution_status} (${Number(q.confidence).toFixed(2)})</span>
+          </div>
+          <div class="ans">${q.answer}</div>
+          <div class="cite">${q.citations && q.citations.length ? "Citations: " + q.citations.join(" · ") : "Abstention Guard: " + (q.escalation_reason || "Escalated to human agent")}</div>
+        </div>`).join("") : `<div style="color:var(--muted);font-size:12px">No queries yet.</div>`;
+
+      document.getElementById("docs-body").innerHTML = d.docs.map(doc => `
+        <div class="doc-item">
+          <div><strong>${doc.title}</strong><div style="color:var(--muted);font-size:11px">Category: ${doc.category}</div></div>
+          <span style="color:#7dd3fc;font-weight:700;font-size:11.5px">${doc.page_count}p / ${doc.chunk_count} chunks</span>
+        </div>`).join("");
+    }
+    refresh();
+  </script>
+</body>
+</html>

@@ -1,0 +1,413 @@
+{
+  "id": "ragops-main-pipeline-v1",
+  "name": "01 \u2014 Enterprise AI RAG Support & Escalation Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Question Intake & Risk Detection\nValidates inbound support queries and flags high-risk / human-agent requests upfront.",
+        "height": 480,
+        "width": 920,
+        "color": 5
+      },
+      "id": "s1",
+      "name": "Stage 1: Intake & Risk Gate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Hybrid PostgreSQL Retrieval & Confidence Gate\nScores indexed PDF/SOP chunks and enforces a 0.42 confidence threshold to block AI hallucinations.",
+        "height": 480,
+        "width": 760,
+        "color": 4
+      },
+      "id": "s2",
+      "name": "Stage 2: Hybrid KB Retrieval",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Grounded Citations vs Human Escalation\nHigh-confidence answers include exact [Doc, p.X] citations; low-confidence or high-risk tickets escalate to human support.",
+        "height": 480,
+        "width": 1140,
+        "color": 6
+      },
+      "id": "s3",
+      "name": "Stage 3: Grounded Synthesis vs Escalation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1880,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rag-ask",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "r-wh",
+      "name": "Webhook: Support Query",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "webhookId": "rag-ask-v1",
+      "position": [
+        180,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json || {};\nconst b = (raw.body && typeof raw.body === 'object') ? raw.body : raw;\nconst q = String(b.question || '').trim();\nconst userEmail = String(b.user_email || 'customer@client.io').trim().toLowerCase();\nconst channel = String(b.channel || 'web_widget').trim().toLowerCase();\nconst valid = q.length >= 4;\nconst riskPattern = /(human|manager|agent|chargeback|lawsuit|legal|fraud|delete all)/i;\nreturn [{ json: { valid, question: q, user_email: userEmail, channel, force_human: riskPattern.test(q) } }];"
+      },
+      "id": "r-val",
+      "name": "Validate & Detect Risk",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        430,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cv",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "r-if-val",
+      "name": "Valid Question?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        680,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'rejected', error: 'Question must be at least 4 characters.' }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "r-400",
+      "name": "Respond 400 Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        430
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://rag-app:8092/internal/retrieve",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ question: $json.question }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "r-ret",
+      "name": "Hybrid KB Retrieval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('Validate & Detect Risk').first().json;\nconst ret = $input.first().json || {};\nconst conf = Number(ret.top_confidence) || 0;\nconst matches = Array.isArray(ret.matches) ? ret.matches : [];\nconst shouldEscalate = req.force_human || conf < 0.42 || matches.length === 0;\nlet reason = '';\nif (req.force_human) reason = 'Explicit human / high-risk billing escalation requested';\nelse if (conf < 0.42 || matches.length === 0) reason = `Low KB confidence (${conf.toFixed(2)} < 0.42 threshold) \u2014 hallucination blocked`;\nreturn [{ json: { ...req, top_confidence: conf, matches, should_escalate: shouldEscalate, escalation_reason: reason } }];"
+      },
+      "id": "r-gate",
+      "name": "Confidence & Abstention Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1410,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "ce",
+              "leftValue": "={{ $json.should_escalate }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "r-if-esc",
+      "name": "Escalate to Human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://rag-app:8092/internal/synthesize",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ question: $json.question, matches: $json.matches, top_confidence: $json.top_confidence }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "r-syn",
+      "name": "Synthesize Cited Answer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://rag-app:8092/internal/log-and-escalate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ user_email: $('Confidence & Abstention Gate').first().json.user_email, channel: $('Confidence & Abstention Gate').first().json.channel, question: $('Confidence & Abstention Gate').first().json.question, answer: $json.answer, confidence: $json.confidence, resolution_status: 'ANSWERED_GROUNDED', citations: $json.citations, synthesis_mode: $json.synthesis_mode }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "r-log-ok",
+      "name": "Log Grounded Resolution",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ANSWERED_GROUNDED', query_id: $json.query_id, confidence: $('Synthesize Cited Answer').first().json.confidence, answer: $('Synthesize Cited Answer').first().json.answer, citations: $('Synthesize Cited Answer').first().json.citations }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "r-resp-ok",
+      "name": "Respond 200 Grounded",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2540,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://rag-app:8092/internal/log-and-escalate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ user_email: $json.user_email, channel: $json.channel, question: $json.question, answer: 'I do not have enough verified policy evidence to answer this accurately\u2014or it requires specialist review. I have escalated your request to our human support team with full context.', confidence: $json.top_confidence, resolution_status: 'ESCALATED_HUMAN', citations: [], escalation_reason: $json.escalation_reason, synthesis_mode: 'abstention_guard' }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "r-log-esc",
+      "name": "Create Ticket & Alert Human",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ESCALATED_HUMAN', ticket_id: $json.query_id, confidence: $('Confidence & Abstention Gate').first().json.top_confidence, escalation_reason: $('Confidence & Abstention Gate').first().json.escalation_reason, escalation_alert_sent: $json.escalation_alert_sent, answer: 'I have escalated your request to our human support team with full context.' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "r-resp-esc",
+      "name": "Respond 200 Escalated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2280,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: Support Query": {
+      "main": [
+        [
+          {
+            "node": "Validate & Detect Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Detect Risk": {
+      "main": [
+        [
+          {
+            "node": "Valid Question?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Question?": {
+      "main": [
+        [
+          {
+            "node": "Hybrid KB Retrieval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hybrid KB Retrieval": {
+      "main": [
+        [
+          {
+            "node": "Confidence & Abstention Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confidence & Abstention Gate": {
+      "main": [
+        [
+          {
+            "node": "Escalate to Human?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate to Human?": {
+      "main": [
+        [
+          {
+            "node": "Create Ticket & Alert Human",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Synthesize Cited Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthesize Cited Answer": {
+      "main": [
+        [
+          {
+            "node": "Log Grounded Resolution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Grounded Resolution": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Grounded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Ticket & Alert Human": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Escalated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "ragops-error-handler-v1"
+  },
+  "tags": []
+}
