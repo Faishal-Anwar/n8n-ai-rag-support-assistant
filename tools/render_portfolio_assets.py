@@ -36,11 +36,11 @@ COVER_HTML = f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><sty
   .dot {{ width: 11px; height: 11px; border-radius: 50%; }} .r{{background:#fb7185}} .y{{background:#fbbf24}} .g{{background:#34d399}}
   .url {{ margin-left: 14px; font-size: 13px; color: #94a3b8; font-family: ui-monospace, monospace; background: #070b14; padding: 4px 14px; border-radius: 7px; border: 1px solid #1f2e48; }}
   .frame img {{ width: 100%; height: 724px; object-fit: cover; object-position: top center; display: block; }}
-  .bottom {{ display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }}
-  .tags {{ display: flex; gap: 12px; flex-wrap: wrap; }}
-  .tag {{ font-size: 15px; font-weight: 600; color: #cbd5e1; background: rgba(15,23,42,.9); border: 1px solid #24344f; padding: 9px 18px; border-radius: 10px; }}
+  .bottom {{ display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }}
+  .tags {{ display: flex; gap: 10px; flex-wrap: nowrap; }}
+  .tag {{ font-size: 14px; font-weight: 600; color: #cbd5e1; background: rgba(15,23,42,.9); border: 1px solid #24344f; padding: 8px 14px; border-radius: 10px; white-space: nowrap; }}
   .tag b {{ color: #c084fc; }}
-  .sig {{ font-size: 15px; color: #64748b; font-weight: 600; }}
+  .sig {{ font-size: 14px; color: #64748b; font-weight: 600; white-space: nowrap; }}
 </style></head><body>
   <div class="top">
     <div>
